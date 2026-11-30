@@ -167,6 +167,22 @@ body.error .monthbar, body.error main, body.error #asof, body.error #src { displ
 .sigfoot .org { color: var(--ink); font-weight: 700; font-size: 16px; font-family: var(--font-display); }
 .sigfoot a { color: var(--link); text-decoration: none; }
 .sigfoot a:hover { text-decoration: underline; }
+.tools { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.editbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; font-size: 13px; }
+.editbar label { font-weight: 600; }
+.editbar input[type="password"] { height: 34px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); border-radius: 8px; padding: 0 10px; font: inherit; min-width: 180px; }
+.editbar .bad, .editbar #editMsg.bad { color: var(--crit); font-weight: 600; }
+.editbar #editMsg { color: var(--ink-2); }
+.editbar button:disabled { opacity: .5; cursor: default; }
+.primary { background: var(--accent) !important; color: var(--accent-ink) !important; border-color: var(--accent) !important; }
+input.cell { width: 78px; height: 30px; text-align: right; font: inherit; font-variant-numeric: tabular-nums; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 0 8px; }
+input.cell.changed { border-color: var(--accent); background: var(--accent-soft); }
+input.cell.err { border-color: var(--crit); }
+tr.newrow td { background: var(--accent-soft); }
+tr.newrow td:first-child { background: var(--accent-soft); }
+.xbtn { border: 0; background: transparent; color: var(--ink-2); font-size: 14px; padding: 2px 6px; margin-left: 6px; }
+.xbtn:hover { color: var(--crit); }
+tbody tr.editing { cursor: default; }
 .themebtn { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 5px 12px; font-size: 12px; font-weight: 600; }
 @media (prefers-reduced-motion: reduce) { #tip { transition: none; } }
 @media (max-width: 520px) { .legend { grid-template-columns: 1fr; } .asof { text-align: left; } }
@@ -212,7 +228,8 @@ body.error .monthbar, body.error main, body.error #asof, body.error #src { displ
     </section>
 
     <section>
-      <h2 class="section-title"><span>All months</span><small>Click a row to open that month</small></h2>
+      <h2 class="section-title"><span>All months</span><span class="tools"><small id="tblHint">Click a row to open that month</small><button type="button" class="themebtn" id="editBtn" hidden>Edit data</button></span></h2>
+      <div id="editbar" class="editbar" hidden></div>
       <div class="tablewrap"><table id="tbl"></table></div>
     </section>
 
@@ -290,6 +307,7 @@ var SNAP = {
 var SHEET = {
   monthly:  "https://docs.google.com/spreadsheets/d/e/2PACX-1vQGL9jM4K1yVtuVaTdkNkaIlIWwO0xwBg8-byKCWiiy3fhCz88fVqInnJq1C_ZbLKIcIFiXsLeXT4ao/pub?gid=52494521&single=true&output=csv",   /* link for the Monthly tab */
   snapshot: "https://docs.google.com/spreadsheets/d/e/2PACX-1vQGL9jM4K1yVtuVaTdkNkaIlIWwO0xwBg8-byKCWiiy3fhCz88fVqInnJq1C_ZbLKIcIFiXsLeXT4ao/pub?gid=1760552113&single=true&output=csv",   /* link for the Snapshot tab (optional) */
+  api: "https://script.google.com/macros/s/AKfycbyvmVhQZllWcMbYOgTts77AYHuYCbKgShCI77yyfvCv25RtwUy9eJ93Ktu4xgsLQ9UQ/exec",        /* Apps Script web app link (for editing on the web). Leave empty to turn editing off. */
   startYear: 2025 /* year of the first row, used only when the Month column has no year */
 };
 /* ===== end of SHEET SETTINGS ===== */
@@ -371,18 +389,21 @@ function parseMonthly(rows, startYear){
     throw err;
   }
   var months = [], data = {}, y = startYear, prev = -1;
+  var meta = { mc: mc, colOf: {}, rowOf: [], labels: [], lastRow: hi + 1 };
+  cols.forEach(function(c){ meta.colOf[c[1]] = c[0] + 1; });
   COLMAP.forEach(function(c){ data[c[0]] = []; });
-  body.forEach(function(r){
+  body.forEach(function(r, bi){
     var m = monthOf(r[mc], strictMode);
     if (!m) return;
     var mi = m.mi;
     if (m.y) { y = m.y; } else if (prev >= 0 && mi < prev) { y++; }
     prev = mi;
     months.push({ m: MN3[mi], y: y });
+    meta.rowOf.push(hi + 2 + bi); meta.labels.push(String(r[mc] || "")); meta.lastRow = hi + 2 + bi;
     COLMAP.forEach(function(c){ data[c[0]].push(null); });
     cols.forEach(function(c){ data[c[1]][months.length-1] = toNum(r[c[0]]); });
   });
-  return { months: months, data: data };
+  return { months: months, data: data, meta: meta };
 }
 function parseSnapshot(rows, base){
   var out = JSON.parse(JSON.stringify(base)), asOf = null;
@@ -414,8 +435,20 @@ function fetchText(u){
   var url = u + (u.indexOf("?") >= 0 ? "&" : "?") + "_=" + Date.now();
   return fetch(url, { cache: "no-store" }).then(function(r){ if (!r.ok) throw new Error(String(r.status)); return r.text(); });
 }
+var META = null, editing = false, PW = "", newCount = 0;
+function applyRows(rows){
+  var p = parseMonthly(rows, SHEET.startYear);
+  MONTHS = p.months; M = p.data; N = MONTHS.length; PERIOD = mfull(0) + " to " + mfull(N-1); META = p.meta;
+}
+function apiRead(){
+  return fetchText(SHEET.api + (SHEET.api.indexOf("?") >= 0 ? "&" : "?") + "action=read").then(function(t){
+    var j; try { j = JSON.parse(t); } catch (x) { throw new Error("it did not return data, check the web app access is set to Anyone"); }
+    if (!j.ok) throw new Error(j.error || "error");
+    applyRows(j.rows);
+  });
+}
 function loadSheets(){
-  if (!SHEET.monthly && !SHEET.snapshot) return Promise.resolve();
+  if (!SHEET.api && !SHEET.monthly && !SHEET.snapshot) return Promise.resolve();
   var jobs = [], problems = [];
   function why(e){
     var m = e && e.message;
@@ -424,9 +457,12 @@ function loadSheets(){
     if (m === "empty") return "the tab is empty.";
     return "could not reach the sheet (" + m + "). Check the link ends in output=csv.";
   }
-  if (SHEET.monthly) jobs.push(fetchText(SHEET.monthly).then(function(t){
-    var p = parseMonthly(parseCSV(t), SHEET.startYear);
-    MONTHS = p.months; M = p.data; N = MONTHS.length; PERIOD = mfull(0) + " to " + mfull(N-1);
+  if (SHEET.api) jobs.push(apiRead().catch(function(e){
+    var known = ["no columns", "no months", "empty"].indexOf(e && e.message) >= 0;
+    problems.push("Monthly tab: " + (known ? why(e) : "could not load from the Apps Script web app (" + (e && e.message) + ")."));
+  }));
+  else if (SHEET.monthly) jobs.push(fetchText(SHEET.monthly).then(function(t){
+    applyRows(parseCSV(t));
   }).catch(function(e){ problems.push("Monthly tab: " + why(e)); }));
   if (SHEET.snapshot) jobs.push(fetchText(SHEET.snapshot).then(function(t){
     var p = parseSnapshot(parseCSV(t), SNAP);
@@ -527,7 +563,7 @@ function kpi(d){
 
 function renderMonths(){
   var box = $("months");
-  if (!$("monthSel")) {
+  if (!$("monthSel") || $("monthSel").options.length !== N + 1) {
     var opts = '<option value="all">Full period (' + mshort(0) + ' to ' + mshort(N-1) + ')</option>';
     MONTHS.forEach(function(m,i){ opts += '<option value="'+i+'">'+mfull(i)+'</option>'; });
     box.innerHTML = '<button type="button" class="nav" id="prevBtn" aria-label="Previous month">'+svg("left")+'</button>' +
@@ -631,6 +667,7 @@ function renderChart(){
 }
 
 function renderTable(){
+  if (editing) return;
   var h = '<thead><tr><th>Month</th>' + DEFS.map(function(d){return '<th>'+d.short+'</th>';}).join("") + '</tr></thead><tbody>';
   for (var i=0;i<N;i++){
     h += '<tr data-s="'+i+'" tabindex="0" class="'+(sel===i?'sel':'')+'"><td>'+mfull(i)+'</td>' +
@@ -639,6 +676,128 @@ function renderTable(){
   h += '</tbody><tfoot><tr><td>Total</td>' + DEFS.map(function(d){return '<td>'+fmt(val(d.k,"all"))+'</td>';}).join("") + '</tr></tfoot>';
   $("tbl").innerHTML = h;
 }
+
+/* ---------- editing (password protected, saves to the Google Sheet) ---------- */
+function labelFor(mi, y){
+  var last = (META && META.labels.length) ? META.labels[META.labels.length-1] : "";
+  var name = MN3[mi];
+  if (/20\d\d/.test(last)) return name + " " + y;
+  return last && last === last.toUpperCase() ? name.toUpperCase() : name;
+}
+function newMonth(j){
+  var last = MONTHS[N-1], t = MN3.indexOf(last.m) + 1 + j;
+  return { mi: t % 12, y: last.y + Math.floor(t / 12) };
+}
+function cellInput(k, row, col, val, extra){
+  var o = present(val) ? String(val) : "";
+  return '<td><input class="cell" inputmode="decimal" autocomplete="off" aria-label="'+esc(def(k).short)+'" value="'+esc(o)+'" data-o="'+esc(o)+'" data-col="'+col+'"'+(row ? ' data-row="'+row+'"' : '')+(extra||'')+'></td>';
+}
+function newRowHtml(j){
+  var nm = newMonth(j), lab = labelFor(nm.mi, nm.y);
+  return '<tr class="newrow editing" data-new="'+j+'"><td><span class="newlabel" data-label="'+esc(lab)+'">'+esc(lab)+' (new)</span><button type="button" class="xbtn" data-rm="'+j+'" aria-label="Remove new month">✕</button></td>' +
+    DEFS.map(function(d){ var c = META.colOf[d.k]; return c ? cellInput(d.k, 0, c, null) : '<td class="na">–</td>'; }).join("") + '</tr>';
+}
+function renderEditTable(){
+  var h = '<thead><tr><th>Month</th>' + DEFS.map(function(d){return '<th>'+d.short+'</th>';}).join("") + '</tr></thead><tbody>';
+  for (var i=0;i<N;i++){
+    h += '<tr class="editing"><td>'+mfull(i)+'</td>' + DEFS.map(function(d){
+      var c = META.colOf[d.k]; return c ? cellInput(d.k, META.rowOf[i], c, M[d.k][i]) : '<td class="na">–</td>';
+    }).join("") + '</tr>';
+  }
+  for (var j=0;j<newCount;j++) h += newRowHtml(j);
+  h += '</tbody>';
+  $("tbl").innerHTML = h;
+}
+function showBar(html){ var b = $("editbar"); b.hidden = false; b.innerHTML = html; }
+function msg(t, bad){ var m = $("editMsg"); if (m) { m.textContent = t || ""; m.className = bad ? "bad" : ""; } }
+function setBusy(on){ Array.prototype.forEach.call($("editbar").querySelectorAll("button,input"), function(b){ b.disabled = on; }); }
+function postApi(body){
+  return fetch(SHEET.api, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(body) })
+    .then(function(r){ return r.text(); })
+    .then(function(t){ try { return JSON.parse(t); } catch (x) { throw new Error("the web app did not answer correctly"); } });
+}
+function openUnlock(){
+  $("editBtn").hidden = true;
+  showBar('<label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password"><button type="button" class="themebtn primary" id="pwGo">Unlock</button><button type="button" class="themebtn" id="pwCancel">Cancel</button><span id="editMsg" role="status"></span>');
+  $("pw").focus();
+}
+function endEdit(){
+  editing = false; PW = ""; newCount = 0;
+  $("editbar").hidden = true; $("editbar").innerHTML = "";
+  $("tblHint").hidden = false;
+  $("editBtn").hidden = !SHEET.api;
+  renderTable();
+}
+function doUnlock(){
+  var pw = $("pw").value;
+  if (!pw) { msg("Enter the password.", true); return; }
+  setBusy(true); msg("Checking…");
+  postApi({ action: "verify", password: pw }).then(function(j){
+    if (!j.ok) { setBusy(false); msg(j.error || "Wrong password.", true); return; }
+    PW = pw; editing = true; newCount = 0;
+    $("tblHint").hidden = true;
+    showBar('<strong>Editing</strong><span>Changes are saved to the Google Sheet.</span><button type="button" class="themebtn" id="addMonth">Add month</button><button type="button" class="themebtn primary" id="saveBtn">Save changes</button><button type="button" class="themebtn" id="cancelEdit">Cancel</button><span id="editMsg" role="status"></span>');
+    renderEditTable();
+  }).catch(function(e){ setBusy(false); msg("Could not reach the sheet: " + e.message, true); });
+}
+function doSave(){
+  var edits = [], adds = [], bad = false;
+  Array.prototype.forEach.call($("tbl").querySelectorAll("tr.editing:not(.newrow) input.cell"), function(inp){
+    inp.classList.remove("err");
+    var v = inp.value.trim().replace(/,/g, "");
+    if (v === inp.getAttribute("data-o")) return;
+    if (v !== "" && !/^-?\d+(\.\d+)?$/.test(v)) { inp.classList.add("err"); bad = true; return; }
+    edits.push({ row: +inp.getAttribute("data-row"), col: +inp.getAttribute("data-col"), value: v });
+  });
+  Array.prototype.forEach.call($("tbl").querySelectorAll("tr.newrow"), function(tr, idx){
+    var values = {}, any = false;
+    Array.prototype.forEach.call(tr.querySelectorAll("input.cell"), function(inp){
+      inp.classList.remove("err");
+      var v = inp.value.trim().replace(/,/g, "");
+      if (v === "") return;
+      if (!/^-?\d+(\.\d+)?$/.test(v)) { inp.classList.add("err"); bad = true; return; }
+      values[inp.getAttribute("data-col")] = v; any = true;
+    });
+    adds.push({ after: META.lastRow + idx, label: tr.querySelector(".newlabel").getAttribute("data-label"), labelCol: META.mc + 1, values: values });
+  });
+  if (bad) { msg("Use numbers only in the red cells.", true); return; }
+  if (!edits.length && !adds.length) { msg("Nothing has changed yet."); return; }
+  setBusy(true); msg("Saving to the sheet…");
+  postApi({ action: "save", password: PW, edits: edits, adds: adds }).then(function(j){
+    if (!j.ok) { setBusy(false); msg(j.error || "Could not save.", true); return; }
+    applyRows(j.rows);
+    if (sel !== "all" && sel >= N) sel = "all";
+    endEdit(); render();
+    var d = new Date(); $("src").textContent = "Saved to the sheet at " + ("0"+d.getHours()).slice(-2) + ":" + ("0"+d.getMinutes()).slice(-2);
+  }).catch(function(e){ setBusy(false); msg("Could not save: " + e.message, true); });
+}
+document.addEventListener("click", function(e){
+  var t = e.target.closest("button"); if (!t) return;
+  if (t.id === "editBtn") openUnlock();
+  else if (t.id === "pwCancel" || t.id === "cancelEdit") endEdit();
+  else if (t.id === "pwGo") doUnlock();
+  else if (t.id === "saveBtn") doSave();
+  else if (t.id === "addMonth") {
+    if (newCount >= 12) { msg("Add up to 12 months at a time.", true); return; }
+    newCount++; $("tbl").querySelector("tbody").insertAdjacentHTML("beforeend", newRowHtml(newCount-1));
+    var rows = $("tbl").querySelectorAll("tr.newrow"); rows[rows.length-1].querySelector("input").focus();
+  }
+  else if (t.hasAttribute("data-rm")) {
+    var tr = t.closest("tr"); tr.parentNode.removeChild(tr); newCount--;
+    Array.prototype.forEach.call($("tbl").querySelectorAll("tr.newrow"), function(r, i){
+      var nm = newMonth(i), lab = labelFor(nm.mi, nm.y), sp = r.querySelector(".newlabel");
+      sp.setAttribute("data-label", lab); sp.textContent = lab + " (new)"; r.querySelector(".xbtn").setAttribute("data-rm", i); r.setAttribute("data-new", i);
+    });
+  }
+});
+document.addEventListener("keydown", function(e){
+  if (e.key === "Enter" && e.target && e.target.id === "pw") { e.preventDefault(); doUnlock(); }
+});
+document.addEventListener("input", function(e){
+  var i = e.target; if (!i.classList || !i.classList.contains("cell")) return;
+  i.classList.toggle("changed", i.value.trim().replace(/,/g,"") !== i.getAttribute("data-o"));
+  i.classList.remove("err");
+});
 
 function render(){
   renderMonths();
@@ -651,6 +810,7 @@ function render(){
   renderChart();
   renderTable();
   renderSnapshot();
+  if (!editing && $("editbar").hidden) $("editBtn").hidden = !SHEET.api;
   $("foot").textContent = "Monthly figures cover " + PERIOD + ". A dash means the measure was not recorded that month and is left out of totals and averages.";
 }
 
@@ -698,7 +858,7 @@ function setState(st, msg){
   }
 }
 function start(){
-  if (!SHEET.monthly && !SHEET.snapshot) { sel = fromHash(); render(); return; }
+  if (!SHEET.api && !SHEET.monthly && !SHEET.snapshot) { sel = fromHash(); render(); return; }
   setState("loading");
   loadSheets().then(function(problems){
     if (problems && problems.length) { setState("error", problems.join(" ")); return; }

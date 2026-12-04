@@ -183,6 +183,25 @@ tr.newrow td:first-child { background: var(--accent-soft); }
 .xbtn { border: 0; background: transparent; color: var(--ink-2); font-size: 14px; padding: 2px 6px; margin-left: 6px; }
 .xbtn:hover { color: var(--crit); }
 tbody tr.editing { cursor: default; }
+.snap .section-title { font-size: 24px; }
+.snap .section-title small { font-size: 14px; }
+.snap .three { grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 16px; }
+.snap .card { padding: 20px 22px; }
+.snap .card h3 { font-size: 20px; margin-bottom: 14px; }
+.snap .ico { width: 40px; height: 40px; border-radius: 10px; }
+.snap .ico svg { width: 23px; height: 23px; }
+.snap .big { font-size: 48px; }
+.snap .cardlabel { font-size: 16px; margin-bottom: 4px; }
+.snap .stack { height: 18px; margin: 16px 0; }
+.snap .legend { font-size: 17px; gap: 10px 22px; }
+.snap .legend i { width: 13px; height: 13px; margin-right: 8px; }
+.snap .note, .snap .donutnote { font-size: 15px; }
+.snap .donutwrap { gap: 22px; margin-top: 22px; padding-top: 20px; }
+.snap .donutwrap svg { width: 190px; height: 190px; }
+.snap .dleg { font-size: 17px; gap: 10px; min-width: 200px; }
+.snap .dleg i { width: 13px; height: 13px; margin-right: 8px; }
+.snap .dleg em { font-size: 15px; min-width: 52px; }
+@media (max-width: 520px) { .snap .big { font-size: 40px; } .snap .section-title { font-size: 21px; } .snap .three { grid-template-columns: minmax(0, 1fr); } .snap .legend { grid-template-columns: 1fr 1fr; font-size: 16px; } }
 .themebtn { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 5px 12px; font-size: 12px; font-weight: 600; }
 @media (prefers-reduced-motion: reduce) { #tip { transition: none; } }
 @media (max-width: 520px) { .legend { grid-template-columns: 1fr; } .asof { text-align: left; } }
@@ -227,13 +246,7 @@ tbody tr.editing { cursor: default; }
       <div id="chart"><div id="tip"></div></div>
     </section>
 
-    <section>
-      <h2 class="section-title"><span>All months</span><span class="tools"><small id="tblHint">Click a row to open that month</small><button type="button" class="themebtn" id="editBtn" hidden>Edit data</button></span></h2>
-      <div id="editbar" class="editbar" hidden></div>
-      <div class="tablewrap"><table id="tbl"></table></div>
-    </section>
-
-    <section>
+    <section class="snap">
       <h2 class="section-title"><span id="snapTitle">Report snapshot</span><small>Does not change with the month selected</small></h2>
       <div class="three">
         <div class="card">
@@ -259,6 +272,12 @@ tbody tr.editing { cursor: default; }
           </div>
         </div>
       </div>
+    </section>
+
+    <section>
+      <h2 class="section-title"><span>All months</span><span class="tools"><small id="tblHint">Click a row to open that month</small><button type="button" class="themebtn" id="editBtn" hidden>Edit data</button></span></h2>
+      <div id="editbar" class="editbar" hidden></div>
+      <div class="tablewrap"><table id="tbl"></table></div>
     </section>
 
     <p class="footer" id="foot"></p>
@@ -307,7 +326,7 @@ var SNAP = {
 var SHEET = {
   monthly:  "https://docs.google.com/spreadsheets/d/e/2PACX-1vQGL9jM4K1yVtuVaTdkNkaIlIWwO0xwBg8-byKCWiiy3fhCz88fVqInnJq1C_ZbLKIcIFiXsLeXT4ao/pub?gid=52494521&single=true&output=csv",   /* link for the Monthly tab */
   snapshot: "https://docs.google.com/spreadsheets/d/e/2PACX-1vQGL9jM4K1yVtuVaTdkNkaIlIWwO0xwBg8-byKCWiiy3fhCz88fVqInnJq1C_ZbLKIcIFiXsLeXT4ao/pub?gid=1760552113&single=true&output=csv",   /* link for the Snapshot tab (optional) */
-  api: "https://script.google.com/macros/s/AKfycbyvmVhQZllWcMbYOgTts77AYHuYCbKgShCI77yyfvCv25RtwUy9eJ93Ktu4xgsLQ9UQ/exec",        /* Apps Script web app link (for editing on the web). Leave empty to turn editing off. */
+  api: "",        /* Apps Script web app link (for editing on the web). Leave empty to turn editing off. */
   startYear: 2025 /* year of the first row, used only when the Month column has no year */
 };
 /* ===== end of SHEET SETTINGS ===== */

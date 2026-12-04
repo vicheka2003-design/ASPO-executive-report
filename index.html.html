@@ -202,6 +202,9 @@ tbody tr.editing { cursor: default; }
 .snap .dleg i { width: 13px; height: 13px; margin-right: 8px; }
 .snap .dleg em { font-size: 15px; min-width: 52px; }
 @media (max-width: 520px) { .snap .big { font-size: 40px; } .snap .section-title { font-size: 21px; } .snap .three { grid-template-columns: minmax(0, 1fr); } .snap .legend { grid-template-columns: 1fr 1fr; font-size: 16px; } }
+.catchart { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); }
+.catchart svg { display: block; width: 100%; height: auto; margin-top: 8px; }
+.snap .catchart .cardlabel { font-size: 16px; }
 .themebtn { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 5px 12px; font-size: 12px; font-weight: 600; }
 @media (prefers-reduced-motion: reduce) { #tip { transition: none; } }
 @media (max-width: 520px) { .legend { grid-template-columns: 1fr; } .asof { text-align: left; } }
@@ -266,10 +269,7 @@ tbody tr.editing { cursor: default; }
         </div>
         <div class="card">
           <h3 class="h3i" id="h3cat"></h3>
-          <div class="pair">
-            <div><div class="cardlabel">Category 1</div><div class="big" id="cat1"></div></div>
-            <div><div class="cardlabel">Category 2</div><div class="big" id="cat2"></div></div>
-          </div>
+          <div id="catBody"></div>
         </div>
       </div>
     </section>
@@ -626,6 +626,32 @@ function renderSmoke(){
     '<div class="dleg">'+legend+'</div>' +
     (other > 0 ? '<p class="donutnote">Other is the total minus the three types listed in the report.</p>' : '');
 }
+function renderCat(){
+  var a = SNAP.cat1, b = SNAP.cat2, t = a + b, el = $("catBody");
+  function pct(v){ var p = t ? v/t*100 : 0; return (p < 1 && p > 0 ? p.toFixed(1) : Math.round(p)) + "%"; }
+  var h = '<div class="big">' + fmt(t) + '</div><div class="cardlabel">driving permits</div>' +
+    '<div class="stack" role="img" aria-label="Category 1 and category 2 split">' +
+    (a > 0 ? '<span style="flex:'+a+';background:var(--s1)"></span>' : '') + (b > 0 ? '<span style="flex:'+b+';background:var(--s2)"></span>' : '') + '</div>' +
+    '<div class="dleg"><div><span><i style="background:var(--s1)"></i>Category 1</span><span><b>'+fmt(a)+'</b><em>'+pct(a)+'</em></span></div>' +
+    '<div><span><i style="background:var(--s2)"></i>Category 2</span><span><b>'+fmt(b)+'</b><em>'+pct(b)+'</em></span></div></div>';
+  var vals = nums(M.adp);
+  if (vals.length > 1) {
+    var W = 320, H = 96, T = 6, B = 22, mx = Math.max.apply(null, vals) || 1, cw = W / N, bw = Math.max(Math.min(cw * 0.62, 22), 3), peak = M.adp.indexOf(mx);
+    var bars = "";
+    M.adp.forEach(function(v, i){
+      if (!present(v)) return;
+      var bh = Math.max(v / mx * (H - T - B), v > 0 ? 2 : 0), x = cw * i + (cw - bw) / 2;
+      bars += '<rect x="'+x.toFixed(1)+'" y="'+(H-B-bh).toFixed(1)+'" width="'+bw.toFixed(1)+'" height="'+bh.toFixed(1)+'" rx="2" style="fill:'+(i===N-1?'var(--accent)':'var(--neutral-bar)')+'"><title>'+mfull(i)+': '+fmt(v)+'</title></rect>';
+    });
+    h += '<div class="catchart"><div class="cardlabel">Driving permits issued each month</div>' +
+      '<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Driving permits per month">' +
+      '<line class="gridline" x1="0" x2="'+W+'" y1="'+(H-B)+'" y2="'+(H-B)+'"/>' + bars +
+      '<text class="axis-t" style="font-size:13px" x="0" y="'+(H-5)+'">'+mshort(0)+'</text>' +
+      '<text class="axis-t" style="font-size:13px" x="'+W+'" y="'+(H-5)+'" text-anchor="end">'+mshort(N-1)+'</text></svg>' +
+      '<p class="note">Highest: ' + fmt(mx) + ' in ' + mfull(peak) + '. Latest: ' + fmt(M.adp[N-1]) + ' in ' + mfull(N-1) + '.</p></div>';
+  }
+  el.innerHTML = h;
+}
 function renderSnapshot(){
   var P = SNAP.permits;
   $("snapTitle").textContent = "Report snapshot as of " + REPORT.asOf;
@@ -648,8 +674,7 @@ function renderSnapshot(){
   $("smokeBig").textContent = fmt(SNAP.smoke);
   renderSmoke();
   $("disBig").textContent = fmt(SNAP.disabled);
-  $("cat1").textContent = fmt(SNAP.cat1);
-  $("cat2").textContent = fmt(SNAP.cat2);
+  renderCat();
 }
 
 function renderChart(){

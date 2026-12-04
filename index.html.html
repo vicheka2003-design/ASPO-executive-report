@@ -205,6 +205,14 @@ tbody tr.editing { cursor: default; }
 .catchart { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); }
 .catchart svg { display: block; width: 100%; height: auto; margin-top: 8px; }
 .snap .catchart .cardlabel { font-size: 16px; }
+.snap .subhead { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 30px 0 12px; }
+.snap .subhead h3 { font-family: var(--font-display); font-size: 20px; margin: 0; }
+.snap .subhead small { font-size: 14px; color: var(--ink-2); }
+.snap .grid { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+.snap .kpi .label { font-size: 15px; }
+.snap .kpi .value { font-size: 42px; }
+.snap .kpi .unit { font-size: 14px; }
+.snap .delta { font-size: 14px; }
 .themebtn { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 5px 12px; font-size: 12px; font-weight: 600; }
 @media (prefers-reduced-motion: reduce) { #tip { transition: none; } }
 @media (max-width: 520px) { .legend { grid-template-columns: 1fr; } .asof { text-align: left; } }
@@ -238,11 +246,6 @@ tbody tr.editing { cursor: default; }
       <div class="grid" id="works"></div>
     </section>
 
-    <section>
-      <h2 class="section-title"><span>Airside permits</span><small id="airScope"></small></h2>
-      <div class="grid" id="airside"></div>
-    </section>
-
     <section class="card">
       <h2 class="section-title"><span id="chartTitle">Monthly trend</span><small>Click a bar to open that month</small></h2>
       <div class="chips" id="chips" role="group" aria-label="Choose a measure"></div>
@@ -250,7 +253,7 @@ tbody tr.editing { cursor: default; }
     </section>
 
     <section class="snap">
-      <h2 class="section-title"><span id="snapTitle">Report snapshot</span><small>Does not change with the month selected</small></h2>
+      <h2 class="section-title"><span>Report</span><small id="snapNote"></small></h2>
       <div class="three">
         <div class="card">
           <h3 class="h3i" id="h3permit"></h3>
@@ -272,6 +275,8 @@ tbody tr.editing { cursor: default; }
           <div id="catBody"></div>
         </div>
       </div>
+      <div class="subhead"><h3>Airside permits</h3><small id="airScope"></small></div>
+      <div class="grid" id="airside"></div>
     </section>
 
     <section>
@@ -654,7 +659,7 @@ function renderCat(){
 }
 function renderSnapshot(){
   var P = SNAP.permits;
-  $("snapTitle").textContent = "Report snapshot as of " + REPORT.asOf;
+  $("snapNote").textContent = "Permit status, smoke alarms and category totals are as of " + REPORT.asOf + " and do not change with the month.";
   $("h3permit").innerHTML = ico("permit") + "Work permit status";
   $("h3smoke").innerHTML = ico("bell") + "Smoke alarms and detectors";
   $("h3cat").innerHTML = ico("layers") + "Driving permit by category";
